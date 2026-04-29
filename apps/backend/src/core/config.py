@@ -135,7 +135,7 @@ class Config:
 
     @property
     def cors_origins(self) -> list[str]:
-        origins = self.raw.get("backend", {}).get("cors_origins", [])
+        origins = self.raw.get("backend", {}).get("cors_origins", ["http://localhost:5173"])
         return list(origins) if isinstance(origins, list) else []
 
     # Frontend
@@ -171,7 +171,8 @@ class Config:
     # Benchmark
     @property
     def supported_formats(self) -> list[str]:
-        fmts = self.raw.get("benchmark", {}).get("supported_formats", [])
+        _default_fmts: list[str] = ["onnx", "torchscript", "tensorrt", "tflite", "coreml"]
+        fmts = self.raw.get("benchmark", {}).get("supported_formats", _default_fmts)
         return list(fmts) if isinstance(fmts, list) else []
 
     @property
