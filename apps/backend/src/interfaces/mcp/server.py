@@ -4,12 +4,21 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Any
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, Request, HTTPException
 
 from src.core.config import Config
+from src.core.entities.benchmark_job import BenchmarkJob
 from src.interfaces.schema.api_meta import ApiEndpointMeta, ApiMeta
+from src.interfaces.schema.models import (
+    SubmitBenchmarkRequest,
+    SubmitBenchmarkResponse,
+    JobStatusResponse,
+    JobListResponse,
+    BenchmarkSummaryResponse,
+)
+from src.usecases.benchmark_queue import BenchmarkQueueUseCase
+from src.usecases.report_generator import ReportGeneratorUseCase
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +56,29 @@ def _load_api_meta(config: Config) -> ApiMeta:
                 method="GET",
                 summary="List all benchmark jobs via MCP",
             ),
+            ApiEndpointMeta(
+                name="get_summary",
+                path="/benchmark/summary",
+                method="GET",
+                summary="Get benchmark summary via MCP",
+            ),
         ]
+    )
+
+
+def _job_to_response(job: BenchmarkJob) -> JobStatusResponse:
+    """Convert domain entity to MCP response model."""
+    return JobStatusResponse(
+        job_id=job.job_id,
+        status=job.status.value,
+        model_path=job.model_path,
+        format=job.format.value,
+        dataset_path=job.dataset_path,
+        confidence_threshold=job.confidence_threshold,
+        iou_threshold=job.iou_threshold,
+        batch_size=job.batch_size,
+        result=job.result,
+        error_message=job.error_message,
     )
 
 
@@ -56,31 +87,50 @@ def register_mcp(app: FastAPI, config: Config) -> None:
     meta = _load_api_meta(config)
     router = APIRouter(prefix=meta.mcp_prefix or config.mcp_prefix)
 
-    for ep in meta.endpoints:
-        if ep.method.upper() == "GET":
-            router.add_api_route(
-                ep.path,
-                _make_mcp_handler(ep.name),
-                methods=["GET"],
-                summary=f"[MCP] {ep.summary}",
-                tags=ep.tags or ["mcp"],
-            )
-        else:
-            router.add_api_route(
-                ep.path,
-                _make_mcp_handler(ep.name),
-                methods=["POST"],
-                summary=f"[MCP] {ep.summary}",
-                tags=ep.tags or ["mcp"],
-            )
-        logger.info("Registered MCP route %s %s", ep.method.upper(), ep.path)
+    # POST /mcp/benchmark/submit
+    @router.post("/benchmark/submit", response_model=SubmitBenchmarkResponse)
+    async def mcp_submit_benchmark(request: Request, body: SubmitBenchmarkRequest) -> SubmitBenchmarkResponse:
+        uc: BenchmarkQueueUseCase = request.app.state.benchmark_uc
+        job = uc.submit(
+            model_path=body.model_path,
+            format=body.format,
+            dataset_path=body.dataset_path,
+            confidence_threshold=body.confidence_threshold,
+            iou_threshold=body.iou_threshold,
+            batch_size=body.batch_size,
+        )
+        return SubmitBenchmarkResponse(job_id=job.job_id, status=job.status.value)
+
+    # GET /mcp/benchmark/status/{job_id}
+    @router.get("/benchmark/status/{job_id}", response_model=JobStatusResponse)
+    async def mcp_get_job_status(request: Request, job_id: str) -> JobStatusResponse:
+        uc: BenchmarkQueueUseCase = request.app.state.benchmark_uc
+        job = uc.get_job(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
+        return _job_to_response(job)
+
+    # GET /mcp/benchmark/jobs
+    @router.get("/benchmark/jobs", response_model=JobListResponse)
+    async def mcp_list_jobs(request: Request) -> JobListResponse:
+        uc: BenchmarkQueueUseCase = request.app.state.benchmark_uc
+        jobs = uc.list_jobs()
+        return JobListResponse(jobs=[_job_to_response(j) for j in jobs])
+
+    # GET /mcp/benchmark/summary
+    @router.get("/benchmark/summary", response_model=BenchmarkSummaryResponse)
+    async def mcp_get_summary(request: Request) -> BenchmarkSummaryResponse:
+        uc: ReportGeneratorUseCase = request.app.state.report_uc
+        summary = uc.summary()
+        return BenchmarkSummaryResponse(
+            total_jobs=summary.total_jobs,
+            completed_jobs=summary.completed_jobs,
+            failed_jobs=summary.failed_jobs,
+            pending_jobs=summary.pending_jobs,
+            running_jobs=summary.running_jobs,
+            average_inference_time_ms=summary.average_inference_time_ms,
+            formats_tested=summary.formats_tested,
+        )
 
     app.include_router(router)
-
-
-def _make_mcp_handler(name: str) -> Any:
-    """Create a placeholder async MCP handler for the given endpoint name."""
-    async def handler(**kwargs: Any) -> dict[str, str]:
-        return {"status": "ok", "endpoint": name, "protocol": "mcp"}
-
-    return handler
+    logger.info("Registered MCP routes from schema (%d endpoints)", len(meta.endpoints))
