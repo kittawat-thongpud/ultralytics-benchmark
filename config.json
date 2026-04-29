@@ -1,0 +1,46 @@
+{
+  "app": {
+    "name": "ultralytics-benchmark",
+    "version": "0.1.0",
+    "environment": "development"
+  },
+  "backend": {
+    "host": "0.0.0.0",
+    "port": 8000,
+    "api_prefix": "/api/v1",
+    "mcp_prefix": "/mcp",
+    "log_level": "info",
+    "cors_origins": [
+      "http://localhost:5173"
+    ]
+  },
+  "frontend": {
+    "dev_port": 5173,
+    "api_base_url": "http://localhost:8000/api/v1"
+  },
+  "queue": {
+    "provider": "in_memory",
+    "max_workers": 2,
+    "job_timeout_seconds": 300,
+    "retry_attempts": 3
+  },
+  "benchmark": {
+    "supported_formats": [
+      "onnx",
+      "torchscript",
+      "tensorrt",
+      "tflite",
+      "coreml"
+    ],
+    "default_confidence_threshold": 0.25,
+    "default_iou_threshold": 0.45,
+    "max_batch_size": 16,
+    "warmup_iterations": 10,
+    "measure_iterations": 100
+  },
+  "storage": {
+    "data_dir": "data",
+    "jobs_dir": "data/jobs",
+    "max_concurrent_jobs": 5
+  }
+}

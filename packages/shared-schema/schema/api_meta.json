@@ -1,0 +1,52 @@
+{
+  "version": "v1",
+  "api_prefix": "/api/v1",
+  "mcp_prefix": "/mcp",
+  "endpoints": [
+    {
+      "name": "submit_benchmark",
+      "path": "/benchmark/submit",
+      "method": "POST",
+      "summary": "Submit a new benchmark job",
+      "input_schema": {
+        "model_path": "string",
+        "format": "string (onnx|torchscript|tensorrt|tflite|coreml)",
+        "dataset_path": "string",
+        "confidence_threshold": "number (optional)",
+        "iou_threshold": "number (optional)",
+        "batch_size": "integer (optional)"
+      },
+      "output_schema": {
+        "job_id": "string",
+        "status": "string"
+      },
+      "tags": ["benchmark"]
+    },
+    {
+      "name": "get_job_status",
+      "path": "/benchmark/status/{job_id}",
+      "method": "GET",
+      "summary": "Retrieve benchmark job status",
+      "input_schema": {
+        "job_id": "string (path parameter)"
+      },
+      "output_schema": {
+        "job_id": "string",
+        "status": "string",
+        "result": "object (optional)"
+      },
+      "tags": ["benchmark"]
+    },
+    {
+      "name": "list_jobs",
+      "path": "/benchmark/jobs",
+      "method": "GET",
+      "summary": "List all benchmark jobs",
+      "input_schema": {},
+      "output_schema": {
+        "jobs": "array of job objects"
+      },
+      "tags": ["benchmark"]
+    }
+  ]
+}
