@@ -8,6 +8,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.core.config import Config, get_config, reset_config
+from src.infrastructure.queue.sqlite_queue import SqliteQueue
+from src.infrastructure.storage.sqlite_store import SqliteStore
+from src.usecases.benchmark_queue import BenchmarkQueueUseCase
+from src.usecases.report_generator import ReportGeneratorUseCase
 from src.interfaces.api.router import register_routes
 from src.interfaces.mcp.server import register_mcp
 
@@ -15,15 +19,25 @@ logger = logging.getLogger(__name__)
 
 
 def create_app(config: Config | None = None) -> FastAPI:
-    """Application factory with injected configuration."""
+    """Application factory with injected configuration and SQLite adapters."""
     if config is None:
         config = get_config()
+
+    # Dependency Injection: instantiate concrete adapters
+    store = SqliteStore(config)
+    queue = SqliteQueue(config)
+    benchmark_uc = BenchmarkQueueUseCase(config, store, queue)
+    report_uc = ReportGeneratorUseCase(store)
 
     app = FastAPI(
         title=config.app_name,
         version=config.app_version,
         description="Ultralytics Benchmark Backend (Auto API + MCP)",
     )
+
+    # Attach use cases to app.state for route handlers
+    app.state.benchmark_uc = benchmark_uc
+    app.state.report_uc = report_uc
 
     # CORS
     if config.cors_origins:
